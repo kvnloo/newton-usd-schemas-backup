@@ -6,7 +6,7 @@ import unittest
 from pxr import Usd, UsdGeom, UsdPhysics
 from validator_test_case import ValidatorTestCase
 
-from newton_usd_schemas import validators
+from newton_usd_schemas import MimicAPI, validators
 
 
 class TestMimicJointValidator(ValidatorTestCase):
@@ -16,8 +16,8 @@ class TestMimicJointValidator(ValidatorTestCase):
         super().setUp()
         self.leader: Usd.Prim = UsdPhysics.RevoluteJoint.Define(self.stage, "/Leader").GetPrim()
         self.follower: Usd.Prim = UsdPhysics.RevoluteJoint.Define(self.stage, "/Follower").GetPrim()
-        self.follower.ApplyAPI("NewtonMimicAPI")
-        self.rel: Usd.Relationship = self.follower.GetRelationship("newton:mimicJoint")
+        self.mimic_api = MimicAPI.Apply(self.follower)
+        self.rel: Usd.Relationship = self.mimic_api.GetMimicJointRel()
 
     def test_revolute_leader(self):
         self.rel.SetTargets([self.leader.GetPath()])
@@ -26,38 +26,37 @@ class TestMimicJointValidator(ValidatorTestCase):
     def test_prismatic_leader(self):
         leader = UsdPhysics.PrismaticJoint.Define(self.stage, "/PrismaticLeader").GetPrim()
         follower = UsdPhysics.PrismaticJoint.Define(self.stage, "/PrismaticFollower").GetPrim()
-        follower.ApplyAPI("NewtonMimicAPI")
-        follower.GetRelationship("newton:mimicJoint").SetTargets([leader.GetPath()])
+        MimicAPI.Apply(follower).GetMimicJointRel().SetTargets([leader.GetPath()])
         self.assertEqual(self.validate(follower), [])
 
     def test_disabled_mimic_is_not_validated(self):
-        self.follower.GetAttribute("newton:mimicEnabled").Set(False)
+        self.mimic_api.GetMimicEnabledAttr().Set(False)
         self.assertEqual(self.validate(self.follower), [])
 
     def test_enabled_mimic_is_validated(self):
-        self.follower.GetAttribute("newton:mimicEnabled").Set(True)
+        self.mimic_api.GetMimicEnabledAttr().Set(True)
         self.assertEqual(self.validate(self.follower), [("MimicJointTargetCount", self.rel.GetPath())])
 
     def test_disabled_at_every_time_sample_is_not_validated(self):
-        enabled = self.follower.GetAttribute("newton:mimicEnabled")
+        enabled = self.mimic_api.GetMimicEnabledAttr()
         enabled.Set(False, 0.0)
         enabled.Set(False, 1.0)
         self.assertEqual(self.validate(self.follower), [])
 
     def test_enabled_at_a_time_sample_is_validated(self):
-        enabled = self.follower.GetAttribute("newton:mimicEnabled")
+        enabled = self.mimic_api.GetMimicEnabledAttr()
         enabled.Set(False, 0.0)
         enabled.Set(True, 1.0)
         self.assertEqual(self.validate(self.follower), [("MimicJointTargetCount", self.rel.GetPath())])
 
     def test_enabled_by_default_is_validated(self):
-        enabled = self.follower.GetAttribute("newton:mimicEnabled")
+        enabled = self.mimic_api.GetMimicEnabledAttr()
         enabled.Set(True)
         enabled.Set(False, 0.0)
         self.assertEqual(self.validate(self.follower), [("MimicJointTargetCount", self.rel.GetPath())])
 
     def test_blocked_enabled_is_validated(self):
-        self.follower.GetAttribute("newton:mimicEnabled").Block()
+        self.mimic_api.GetMimicEnabledAttr().Block()
         self.assertEqual(self.validate(self.follower), [("MimicJointTargetCount", self.rel.GetPath())])
 
     def test_no_target(self):
@@ -100,8 +99,7 @@ class TestMimicJointValidator(ValidatorTestCase):
         """Define a leader and a mimicking follower of the joint type, and return the follower."""
         leader = joint_type.Define(self.stage, f"/{name}Leader").GetPrim()
         follower = joint_type.Define(self.stage, f"/{name}Follower").GetPrim()
-        follower.ApplyAPI("NewtonMimicAPI")
-        follower.GetRelationship("newton:mimicJoint").SetTargets([leader.GetPath()])
+        MimicAPI.Apply(follower).GetMimicJointRel().SetTargets([leader.GetPath()])
         return follower
 
     def test_spherical_follower(self):
@@ -130,18 +128,17 @@ class TestMimicJointValidator(ValidatorTestCase):
     def test_multi_dof_follower_with_invalid_target(self):
         """Report both a multi-DOF follower and its invalid target."""
         follower = UsdPhysics.SphericalJoint.Define(self.stage, "/SphericalFollower").GetPrim()
-        follower.ApplyAPI("NewtonMimicAPI")
-        rel = follower.GetRelationship("newton:mimicJoint")
+        rel = MimicAPI.Apply(follower).GetMimicJointRel()
         self.assertEqual(self.validate(follower), [("MimicJointNotSingleDOF", follower.GetPath()), ("MimicJointTargetCount", rel.GetPath())])
 
     def test_disabled_multi_dof_follower_is_not_validated(self):
         follower = self.mimic(UsdPhysics.SphericalJoint, "Spherical")
-        follower.GetAttribute("newton:mimicEnabled").Set(False)
+        MimicAPI(follower).GetMimicEnabledAttr().Set(False)
         self.assertEqual(self.validate(follower), [])
 
     def test_requires_api(self):
         joint = UsdPhysics.RevoluteJoint.Define(self.stage, "/NotMimic").GetPrim()
-        joint.CreateRelationship("newton:mimicJoint", custom=False)
+        MimicAPI(joint).CreateMimicJointRel()
         self.assertEqual(self.validate(joint), [])
 
     def test_selected_by_keyword(self):
