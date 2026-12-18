@@ -52,6 +52,9 @@ def _other_value(attr: Usd.Attribute, fallback):
         other = next(token for token in [*(attr.GetMetadata("allowedTokens") or []), "other"] if token != fallback)
     elif scalar == "asset":
         other = Sdf.AssetPath("other.usd")
+    elif hasattr(fallback, "dimension"):
+        # a vector, such as float4, takes the other value in every component
+        other = type(fallback)(2 if fallback[0] == 1 else 1)
     else:
         other = 2 if fallback == 1 else 1
     if type_name.isArray:
@@ -71,7 +74,7 @@ class TestSchemaClasses(unittest.TestCase):
     def setUp(self):
         self.stage = Usd.Stage.CreateInMemory()
         self.types = _plugin_types()
-        self.assertEqual(len(self.types), 36)
+        self.assertEqual(len(self.types), 37)
         ignore_deprecations(self)
 
     def _schemas(self) -> list:
