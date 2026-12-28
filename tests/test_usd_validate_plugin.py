@@ -40,11 +40,11 @@ if HAS_USD_VALIDATE:
 
     CATEGORIES = {
         "NewtonCollision": [SdfMaxResolutionChecker, SdfCollisionChecker, CollisionPipelineChecker],
-        "NewtonVbd": [VbdCurvesMaterialChecker],
         "NewtonJoints": [MimicJointChecker],
         "NewtonKamino": [KaminoSccSolverChecker],
         "NewtonMass": [InertiaChecker],
         "NewtonSite": [SiteChecker],
+        "NewtonVbd": [VbdCurvesMaterialChecker],
         "NewtonMigration": [RenamedAttributesChecker, RenamedAPISchemasChecker],
     }
 

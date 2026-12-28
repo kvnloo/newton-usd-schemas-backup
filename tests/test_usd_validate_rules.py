@@ -29,6 +29,7 @@ from newton_usd_schemas import (
     SDFCollisionAPI,
     SiteAPI,
     Tokens,
+    VbdCurvesMaterialAPI,
 )
 from newton_usd_schemas.validators import _migration
 
@@ -68,9 +69,9 @@ if HAS_USD_VALIDATE:
         KaminoSccSolverChecker,
         InertiaChecker,
         SiteChecker,
+        VbdCurvesMaterialChecker,
         RenamedAttributesChecker,
         RenamedAPISchemasChecker,
-        VbdCurvesMaterialChecker,
     )
 
 MASSES = Vt.FloatArray([0.25, 0.5])
@@ -98,9 +99,9 @@ def author_asset(path: str) -> None:
     CollisionPipelineAPI.Apply(pipeline).GetCollisionContactReportAttr().Set(True)
 
     material = UsdShade.Material.Define(stage, "/World/CableMaterial").GetPrim()
-    material.ApplyAPI("NewtonVbdCurvesMaterialAPI")
-    material.GetAttribute("newton:vbd:rod:bendRelaxationRatio").Set(Gf.Vec4f(1, math.inf, 0, 0))
-    material.GetAttribute("newton:vbd:rod:relaxationTime").Set(Gf.Vec4f(1.0), 1.0)
+    cable_material = VbdCurvesMaterialAPI.Apply(material)
+    cable_material.GetVbdRodBendRelaxationRatioAttr().Set(Gf.Vec4f(1, math.inf, 0, 0))
+    cable_material.GetVbdRodRelaxationTimeAttr().Set(Gf.Vec4f(1.0), 1.0)
 
     # Authored through the apiSchemas metadata, as JointAPI.Apply refuses to apply NewtonJointAPI to a prim that is not a joint
     not_a_joint = UsdGeom.Xform.Define(stage, "/World/NotAJoint").GetPrim()
@@ -248,19 +249,18 @@ class RulesTests:
         self.assertEqual(missing.at.path, Sdf.Path("/World/CableMaterial"))
         self.assertIn("PhysicsCurvesDeformableMaterialAPI", missing.message)
         self.assertEqual(issue.severity, IssueSeverity.FAILURE)
-        self.assertEqual(issue.at.path, Sdf.Path("/World/CableMaterial.newton:vbd:rod:bendRelaxationRatio"))
+        self.assertEqual(issue.at.path, Sdf.Path(f"/World/CableMaterial.{Tokens.newtonVbdRodBendRelaxationRatio}"))
         self.assertIn("finite and nonnegative", issue.message)
         self.assertEqual(issue.suggestions, ())
-        self.assertEqual(animated.at.path, Sdf.Path("/World/CableMaterial.newton:vbd:rod:relaxationTime"))
+        self.assertEqual(animated.at.path, Sdf.Path(f"/World/CableMaterial.{Tokens.newtonVbdRodRelaxationTime}"))
         self.assertIn("time samples", animated.message)
 
     def test_curves_material_range_is_reported_once(self):
         """Report a negative coefficient through the hard limits rule alone."""
         stage = Usd.Stage.CreateInMemory()
         material = UsdShade.Material.Define(stage, "/Material").GetPrim()
-        material.ApplyAPI("NewtonVbdCurvesMaterialAPI")
+        attr = VbdCurvesMaterialAPI.Apply(material).GetVbdRodRelaxationTimeAttr()
         material.AddAppliedSchema("PhysicsCurvesDeformableMaterialAPI")
-        attr = material.GetAttribute("newton:vbd:rod:relaxationTime")
         attr.Set(Gf.Vec4f(0.5, -1.0, 0.0, 0.0))
         rules = (UsdValidationAttributeHardLimitsChecker, VbdCurvesMaterialChecker)
         issues = [issue for issue in self.engine(*rules).validate(stage).issues() if issue.rule in rules]
@@ -334,14 +334,14 @@ class RulesTests:
     def test_kamino_category(self):
         self.assertEqual(set(self.issues(self.engine_for_category("NewtonKamino"))), {KaminoSccSolverChecker})
 
-    def test_vbd_category(self):
-        self.assertEqual(set(self.issues(self.engine_for_category("NewtonVbd"))), {VbdCurvesMaterialChecker})
-
     def test_mass_category(self):
         self.assertEqual(set(self.issues(self.engine_for_category("NewtonMass"))), {InertiaChecker})
 
     def test_site_category(self):
         self.assertEqual(set(self.issues(self.engine_for_category("NewtonSite"))), {SiteChecker})
+
+    def test_vbd_category(self):
+        self.assertEqual(set(self.issues(self.engine_for_category("NewtonVbd"))), {VbdCurvesMaterialChecker})
 
     def test_migration_category(self):
         self.patch_api_schema_renames({"NewtonLegacyMimicAPI": Tokens.NewtonMimicAPI})

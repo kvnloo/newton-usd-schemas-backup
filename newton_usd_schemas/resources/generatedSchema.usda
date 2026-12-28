@@ -1337,7 +1337,7 @@ class "NewtonCurvesDeformableMaterialAPI" (
 class "NewtonVbdCurvesMaterialAPI" (
     apiSchemas = ["PhysicsMaterialAPI"]
     customData = {
-        string userDocBrief = "EXPERIMENTAL: `NewtonVbdCurvesMaterialAPI` adds viscoelastic stress relaxation to curves simulated by VBD."
+        string userDocBrief = "`NewtonVbdCurvesMaterialAPI` adds viscoelastic stress relaxation to curves simulated by VBD."
     }
 )
 {

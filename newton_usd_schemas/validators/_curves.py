@@ -5,6 +5,7 @@ import math
 
 from pxr import Gf, Sdf, Usd
 
+from .._impl import Tokens, VbdCurvesMaterialAPI
 from ._limits import hard_limits, outside_hard_limits
 from ._registration import Finding, TimeRange, native_prim_task, register_prim_validator, validator_name
 
@@ -13,22 +14,22 @@ _COMPANION_API = "PhysicsCurvesDeformableMaterialAPI"
 VBD_CURVES_MATERIAL_COMPANION_ERROR = "VbdCurvesMaterialCompanionAPIMissing"
 VBD_CURVES_MATERIAL_TIME_SAMPLED_ERROR = "VbdCurvesMaterialCoefficientTimeSampled"
 VBD_CURVES_MATERIAL_INVALID_ERROR = "VbdCurvesMaterialCoefficientInvalid"
-_COEFFICIENTS = {
-    "newton:vbd:rod:relaxationTime",
-    "newton:vbd:rod:bendRelaxationRatio",
-    "newton:vbd:rod:twistRelaxationRatio",
-    "newton:vbd:rod:stretchRelaxationRatio",
-}
 
 
 def check_vbd_curves_material(prim: Usd.Prim, time_range: TimeRange) -> list[Finding]:
-    if not prim.HasAPI("NewtonVbdCurvesMaterialAPI"):
+    if not prim.HasAPI(Tokens.NewtonVbdCurvesMaterialAPI):
         return []
+    material = VbdCurvesMaterialAPI(prim)
+    coefficients = (
+        (Tokens.newtonVbdRodRelaxationTime, material.GetVbdRodRelaxationTimeAttr()),
+        (Tokens.newtonVbdRodBendRelaxationRatio, material.GetVbdRodBendRelaxationRatioAttr()),
+        (Tokens.newtonVbdRodTwistRelaxationRatio, material.GetVbdRodTwistRelaxationRatioAttr()),
+        (Tokens.newtonVbdRodStretchRelaxationRatio, material.GetVbdRodStretchRelaxationRatioAttr()),
+    )
     findings = []
     has_coefficients = False
-    for attr in prim.GetAuthoredAttributes():
-        name = attr.GetName()
-        if name not in _COEFFICIENTS or not attr.HasAuthoredValue():
+    for name, attr in coefficients:
+        if not attr.HasAuthoredValue():
             continue
         has_coefficients = True
         if attr.GetNumTimeSamples() or attr.GetResolveInfo().GetSource() == Usd.ResolveInfoSourceSpline:

@@ -14,6 +14,8 @@ from newton_usd_schemas import (
     MPMSceneAPI,
     SceneAPI,
     SDFCollisionAPI,
+    Tokens,
+    VbdCurvesMaterialAPI,
     XpbdSceneAPI,
     validators,
 )
@@ -158,34 +160,33 @@ class TestAttributeHardLimitsValidator(ValidatorTestCase):
         resolution.Set(0)
         self.assertEqual(sorted(self.validate(self.prim)), sorted([(ERROR, self.gap.GetPath()), (ERROR, resolution.GetPath())]))
 
-    def curves_material(self, path: str = "/CableMaterial") -> Usd.Prim:
+    def curves_material(self, path: str = "/CableMaterial") -> VbdCurvesMaterialAPI:
         material = UsdShade.Material.Define(self.stage, path).GetPrim()
-        material.ApplyAPI("NewtonVbdCurvesMaterialAPI")
-        return material
+        return VbdCurvesMaterialAPI.Apply(material)
 
     def test_vector_within_limits(self):
         """Accept a vector attribute whose components all lie within its hard limits."""
         material = self.curves_material()
-        attr = material.GetAttribute("newton:vbd:rod:relaxationTime")
+        attr = material.GetVbdRodRelaxationTimeAttr()
         self.assertEqual(attr.GetHardLimits().GetMinimum(), Gf.Vec4f(0.0))
         attr.Set(Gf.Vec4f(0.0, 0.5, 2.0, math.inf))
-        self.assertEqual(self.validate(material), [])
+        self.assertEqual(self.validate(material.GetPrim()), [])
 
     def test_vector_below_minimum(self):
         """Report a vector attribute when any component falls below its hard minimum."""
         material = self.curves_material()
-        attr = material.GetAttribute("newton:vbd:rod:bendRelaxationRatio")
+        attr = material.GetVbdRodBendRelaxationRatioAttr()
         for bad in (-0.5, -math.inf):
             with self.subTest(bad=bad):
                 attr.Set(Gf.Vec4f(1.0, bad, 0.0, 0.0))
-                self.assertEqual(self.validate(material), [(ERROR, attr.GetPath())])
+                self.assertEqual(self.validate(material.GetPrim()), [(ERROR, attr.GetPath())])
 
     def test_vector_nan(self):
         """Report a vector attribute when any component is NaN."""
         material = self.curves_material()
-        attr = material.GetAttribute("newton:vbd:rod:twistRelaxationRatio")
+        attr = material.GetVbdRodTwistRelaxationRatioAttr()
         attr.Set(Gf.Vec4f(0.0, 0.0, math.nan, 0.0))
-        self.assertEqual(self.validate(material), [(ERROR, attr.GetPath())])
+        self.assertEqual(self.validate(material.GetPrim()), [(ERROR, attr.GetPath())])
 
     def test_vector_above_maximum(self):
         """Compare each component with its own bounds, and report a vector attribute when any component exceeds its hard maximum."""
@@ -203,9 +204,8 @@ class TestAttributeHardLimitsValidator(ValidatorTestCase):
         self.stage.GetRootLayer().subLayerPaths.append(weak.identifier)
         with Usd.EditContext(self.stage, weak):
             material = UsdShade.Material.Define(self.stage, "/Scalar").GetPrim()
-            material.CreateAttribute("newton:vbd:rod:relaxationTime", Sdf.ValueTypeNames.Float).Set(-1.0)
-        material.ApplyAPI("NewtonVbdCurvesMaterialAPI")
-        attr = material.GetAttribute("newton:vbd:rod:relaxationTime")
+            material.CreateAttribute(Tokens.newtonVbdRodRelaxationTime, Sdf.ValueTypeNames.Float).Set(-1.0)
+        attr = VbdCurvesMaterialAPI.Apply(material).GetVbdRodRelaxationTimeAttr()
         self.assertEqual(attr.GetHardLimits().GetMinimum(), Gf.Vec4f(0.0))
         self.assertEqual(attr.Get(), -1.0)
         self.assertEqual(self.validate(material), [])

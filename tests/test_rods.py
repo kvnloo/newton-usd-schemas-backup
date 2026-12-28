@@ -6,7 +6,7 @@ import unittest
 
 from pxr import Gf, Plug, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 
-from newton_usd_schemas import CurvesDeformableMaterialAPI, Tokens
+from newton_usd_schemas import CurvesDeformableMaterialAPI, Tokens, VbdCurvesMaterialAPI
 
 USD_HAS_LIMITS = Usd.GetVersion() >= (0, 25, 11)
 
@@ -128,37 +128,51 @@ class TestNewtonVbdCurvesMaterialAPI(unittest.TestCase):
         plug_type = Plug.Registry().FindTypeByName("NewtonVbdCurvesMaterialAPI")
         self.assertEqual(plug_type.typeName, "NewtonVbdCurvesMaterialAPI")
         schema_type = Usd.SchemaRegistry().GetSchemaTypeName("NewtonVbdCurvesMaterialAPI")
-        self.assertEqual(schema_type, "NewtonVbdCurvesMaterialAPI")
+        self.assertEqual(schema_type, Tokens.NewtonVbdCurvesMaterialAPI)
+
+    def test_experimental_doc(self):
+        prim_def = Usd.SchemaRegistry().FindAppliedAPIPrimDefinition(Tokens.NewtonVbdCurvesMaterialAPI)
+        brief = prim_def.GetDocumentation()
+        self.assertFalse(brief.startswith("EXPERIMENTAL:"))
+        self.assertIn(f"`{Tokens.NewtonVbdCurvesMaterialAPI}`", brief)
+        self.assertIn("This schema is experimental.", VbdCurvesMaterialAPI.__doc__)
+        self.assertIn("PhysicsMaterialAPI", VbdCurvesMaterialAPI.__doc__)
 
     def test_api_application(self):
-        self.assertFalse(self.material.HasAPI("NewtonVbdCurvesMaterialAPI"))
-        self.material.ApplyAPI("NewtonVbdCurvesMaterialAPI")
-        self.assertTrue(self.material.HasAPI("PhysicsMaterialAPI"))
-        self.assertTrue(self.material.HasAPI("NewtonVbdCurvesMaterialAPI"))
+        self.assertFalse(self.material.HasAPI(Tokens.NewtonVbdCurvesMaterialAPI))
+        material = VbdCurvesMaterialAPI.Apply(self.material)
+        self.assertTrue(material)
+        self.assertTrue(self.material.HasAPI(UsdPhysics.MaterialAPI))
+        self.assertTrue(self.material.HasAPI(Tokens.NewtonVbdCurvesMaterialAPI))
+        self.assertFalse(self.material.HasAPI(Tokens.NewtonCurvesDeformableMaterialAPI))
 
-        self.assertFalse(self.material.HasAPI("NewtonCurvesDeformableMaterialAPI"))
         expected = (
-            "newton:vbd:rod:relaxationTime",
-            "newton:vbd:rod:bendRelaxationRatio",
-            "newton:vbd:rod:twistRelaxationRatio",
-            "newton:vbd:rod:stretchRelaxationRatio",
+            Tokens.newtonVbdRodRelaxationTime,
+            Tokens.newtonVbdRodBendRelaxationRatio,
+            Tokens.newtonVbdRodTwistRelaxationRatio,
+            Tokens.newtonVbdRodStretchRelaxationRatio,
         )
+        for attr in (
+            material.GetVbdRodRelaxationTimeAttr(),
+            material.GetVbdRodBendRelaxationRatioAttr(),
+            material.GetVbdRodTwistRelaxationRatioAttr(),
+            material.GetVbdRodStretchRelaxationRatioAttr(),
+        ):
+            self.assertTrue(attr, attr.GetName())
         self.assertCountEqual([name for name in self.material.GetPropertyNames() if name.startswith("newton:vbd:rod:")], expected)
 
     def test_api_limitations(self):
-        prim = self.stage.DefinePrim("/NotMaterial", "Xform")
-        self.assertFalse(prim.CanApplyAPI("NewtonVbdCurvesMaterialAPI"))
-        self.assertTrue(self.material.CanApplyAPI("NewtonVbdCurvesMaterialAPI"))
+        prim = UsdGeom.Xform.Define(self.stage, "/NotMaterial").GetPrim()
+        self.assertFalse(VbdCurvesMaterialAPI.CanApply(prim))
+        self.assertTrue(VbdCurvesMaterialAPI.CanApply(self.material))
 
-    def check_relaxation_coefficient(self, suffix: str) -> None:
+    def check_relaxation_coefficient(self, getter) -> None:
         zero = Gf.Vec4f(0.0)
         value = Gf.Vec4f(1.0, 0.5, 0.0, 0.0)
-        name = f"newton:vbd:rod:{suffix[0].lower()}{suffix[1:]}"
-        self.assertFalse(self.material.HasAttribute(name))
+        self.assertFalse(getter(VbdCurvesMaterialAPI(self.material)))
 
-        self.material.ApplyAPI("NewtonVbdCurvesMaterialAPI")
-        attr = self.material.GetAttribute(name)
-        self.assertIsNotNone(attr)
+        attr = getter(VbdCurvesMaterialAPI.Apply(self.material))
+        self.assertTrue(attr)
         self.assertEqual(attr.GetTypeName(), Sdf.ValueTypeNames.Float4)
         self.assertEqual(attr.GetVariability(), Sdf.VariabilityUniform)
         self.assertFalse(attr.HasAuthoredValue())
@@ -180,19 +194,19 @@ class TestNewtonVbdCurvesMaterialAPI(unittest.TestCase):
 
     def test_curves_relaxation_time(self):
         """Author per-branch relaxation times with nonnegative hard limits."""
-        self.check_relaxation_coefficient("RelaxationTime")
+        self.check_relaxation_coefficient(VbdCurvesMaterialAPI.GetVbdRodRelaxationTimeAttr)
 
     def test_curves_bend_relaxation_ratio(self):
         """Author per-branch bend stiffness ratios with nonnegative hard limits."""
-        self.check_relaxation_coefficient("BendRelaxationRatio")
+        self.check_relaxation_coefficient(VbdCurvesMaterialAPI.GetVbdRodBendRelaxationRatioAttr)
 
     def test_curves_twist_relaxation_ratio(self):
         """Author per-branch twist stiffness ratios with nonnegative hard limits."""
-        self.check_relaxation_coefficient("TwistRelaxationRatio")
+        self.check_relaxation_coefficient(VbdCurvesMaterialAPI.GetVbdRodTwistRelaxationRatioAttr)
 
     def test_curves_stretch_relaxation_ratio(self):
         """Author per-branch stretch stiffness ratios with nonnegative hard limits."""
-        self.check_relaxation_coefficient("StretchRelaxationRatio")
+        self.check_relaxation_coefficient(VbdCurvesMaterialAPI.GetVbdRodStretchRelaxationRatioAttr)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,9 @@ from .tokens import Tokens
 
 
 class VbdCurvesMaterialAPI(Usd.SchemaBase):
-    """EXPERIMENTAL: `NewtonVbdCurvesMaterialAPI` adds viscoelastic stress relaxation to curves simulated by VBD.
+    """`NewtonVbdCurvesMaterialAPI` adds viscoelastic stress relaxation to curves simulated by VBD.
+    
+    Applying this schema also applies `PhysicsMaterialAPI`.
     
     Apply this schema alongside `PhysicsCurvesDeformableMaterialAPI` on the bound physics material.
     Author coefficients at USD default time. Each component of `newton:vbd:rod:relaxationTime`
@@ -24,8 +26,10 @@ class VbdCurvesMaterialAPI(Usd.SchemaBase):
     stretch ratios at the same index scale each mode's equilibrium stiffness. A branch contributes
     to a mode only if its time, ratio and the mode's equilibrium stiffness are all positive.
     With no other dissipation, one active branch gives a standard linear solid (SLS).
-    
-    Attribute names, defaults and composition rules may change without notice."""
+
+    .. warning::
+        This schema is experimental. The Newton VBD curves material schema is provisional. Attribute names,
+        defaults, and composition rules may change without notice in subsequent releases."""
 
     def __init__(self, prim: Union[Usd.Prim, Usd.SchemaBase, None] = None) -> None:
         super().__init__(Usd.Prim() if prim is None else prim)
